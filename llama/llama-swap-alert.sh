@@ -4,6 +4,7 @@ set -uo pipefail
 
 LLAMA_SWAP_METRICS_URL="${LLAMA_SWAP_METRICS_URL:-http://127.0.0.1:9292/metrics}"
 LLAMA_SWAP_MODELS_URL="${LLAMA_SWAP_MODELS_URL:-http://127.0.0.1:9292/v1/models}"
+LLAMA_SWAP_ACTIVITY_URL="${LLAMA_SWAP_ACTIVITY_URL:-http://127.0.0.1:9292/api/metrics/activity?limit=500}"
 LLAMA_SWAP_UNIT="${LLAMA_SWAP_UNIT:-llama-swap.service}"
 ALERT_VRAM_PCT="${ALERT_VRAM_PCT:-92}"
 ALERT_SWAP_BYTES="${ALERT_SWAP_BYTES:-0}"
@@ -14,7 +15,8 @@ ALERT_PROBE_RETRIES="${ALERT_PROBE_RETRIES:-2}"
 ALERT_STATE_DIR="${ALERT_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/llama-swap-alert}"
 ALERT_NOTIFY="${ALERT_NOTIFY:-auto}"
 
-export LLAMA_SWAP_METRICS_URL LLAMA_SWAP_CONTAINER ALERT_VRAM_PCT ALERT_SWAP_BYTES
+export LLAMA_SWAP_METRICS_URL LLAMA_SWAP_MODELS_URL LLAMA_SWAP_ACTIVITY_URL LLAMA_SWAP_CONTAINER
+export ALERT_VRAM_PCT ALERT_SWAP_BYTES
 export ALERT_GPU_TEMP_C ALERT_LOADED_MAX_SECONDS ALERT_CONSECUTIVE ALERT_PROBE_RETRIES
 
 STATE_FILE="$ALERT_STATE_DIR/state.json"
@@ -60,6 +62,17 @@ load_models() {
   MODELS_SRC="$(mktemp)"
   TMP_FILES+=("$MODELS_SRC")
   fetch "$LLAMA_SWAP_MODELS_URL" "$MODELS_SRC"
+}
+
+load_activity() {
+  if [ -n "${LLAMA_SWAP_TEST_FIXTURES:-}" ]; then
+    ACTIVITY_SRC="${LLAMA_SWAP_TEST_FIXTURES}/activity.json"
+    [ -r "$ACTIVITY_SRC" ]
+    return
+  fi
+  ACTIVITY_SRC="$(mktemp)"
+  TMP_FILES+=("$ACTIVITY_SRC")
+  fetch "$LLAMA_SWAP_ACTIVITY_URL" "$ACTIVITY_SRC"
 }
 
 metric_value() { # nombre [filtro-opcional]
@@ -120,11 +133,27 @@ run_engine() { # probe vram swap temp started_at
   PROBE_OK="$1" VRAM_UTIL="$2" SWAP_USED="$3" GPU_TEMP="$4" STARTED_AT="$5"
   NOW="$(date +%s)"
   export PROBE_OK VRAM_UTIL SWAP_USED GPU_TEMP STARTED_AT NOW
-  python3 - "$STATE_FILE" "$MODELS_SRC" <<'PY'
-import json, os, sys
+  python3 - "$STATE_FILE" "$MODELS_SRC" "${ACTIVITY_SRC:-}" <<'PY'
+import datetime, json, os, sys
 
 state_path = sys.argv[1]
 models_path = sys.argv[2] if len(sys.argv) > 2 else ""
+activity_path = sys.argv[3] if len(sys.argv) > 3 else ""
+
+
+def parse_ts(raw):
+    if not raw:
+        return None
+    txt = str(raw).strip()
+    if txt.endswith("Z"):
+        txt = txt[:-1] + "+00:00"
+    try:
+        dt = datetime.datetime.fromisoformat(txt)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return int(dt.timestamp())
 now = int(os.environ["NOW"])
 probe_ok = os.environ.get("PROBE_OK") == "1"
 
@@ -229,12 +258,29 @@ else:
     for name in list(since):
         if name not in loaded:
             since.pop(name)
+    last_seen = {}
+    if activity_path:
+        try:
+            with open(activity_path) as fh:
+                rows = json.load(fh).get("data") or []
+        except (OSError, ValueError, AttributeError):
+            rows = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            model = row.get("model")
+            ts = parse_ts(row.get("timestamp"))
+            if model and ts is not None:
+                last_seen[model] = max(last_seen.get(model, 0), ts)
+
+    limit = int(os.environ["ALERT_LOADED_MAX_SECONDS"])
     stuck = ""
     for name in loaded:
         since.setdefault(name, now)
-        age = now - int(since[name])
-        if age > int(os.environ["ALERT_LOADED_MAX_SECONDS"]) and not stuck:
-            stuck = f"modelo {name} cargado {age} s > {os.environ['ALERT_LOADED_MAX_SECONDS']} s"
+        anchor = last_seen[name] if name in last_seen else int(since[name])
+        age = now - anchor
+        if age > limit and not stuck:
+            stuck = f"modelo {name} sin actividad {age} s > {limit} s"
     state["loaded_since"] = since
     set_active("model_stuck", bool(stuck), stuck)
 
@@ -259,9 +305,11 @@ check() {
   mkdir -p "$ALERT_STATE_DIR" || { echo "no puedo crear $ALERT_STATE_DIR" >&2; exit 3; }
   local probe=1 ok_models=1 rc=0
   load_metrics || probe=0
+  ACTIVITY_SRC=""
   if [ "$probe" -eq 1 ]; then
     load_models || ok_models=0
     [ "$ok_models" -eq 0 ] && probe=0
+    [ "$probe" -eq 1 ] && { load_activity || ACTIVITY_SRC=""; }
   fi
 
   local vram=0 swap=0 temp=0

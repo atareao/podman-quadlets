@@ -58,24 +58,21 @@ run_alert --check; expect_alerts gpu_temp 1
 fixt metrics-ok.txt; run_alert --check; expect_alerts gpu_temp 0
 
 begin model-stuck; fixt metrics-ok.txt models-stuck.json
-run_alert --check; expect_alerts model_stuck 0
-python3 - "$W/state/state.json" <<'PY'
-import json, sys
-p = sys.argv[1]
-d = json.load(open(p))
-# Paso 1: Restar 1000s
-d["loaded_since"] = {k: v - 1000 for k, v in d.get("loaded_since", {}).items()}
-json.dump(d, open(p, "w"))
+activity_fixture() { # antigüedad en segundos
+  python3 - "$W/fixtures/activity.json" "$1" <<'PY'
+import datetime, json, sys
+path, age = sys.argv[1], int(sys.argv[2])
+ts = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=age)
+json.dump({"data": [{"model": "m1", "timestamp": ts.strftime("%Y-%m-%dT%H:%M:%SZ")}]}, open(path, "w"))
 PY
+}
+activity_fixture 60
 run_alert --check; expect_alerts model_stuck 0
-python3 - "$W/state/state.json" <<'PY'
-import json, sys
-p = sys.argv[1]
-d = json.load(open(p))
-# Paso 2: Restar 900s (total 1900s)
-d["loaded_since"] = {k: v - 900 for k, v in d.get("loaded_since", {}).items()}
-json.dump(d, open(p, "w"))
-PY
+activity_fixture 2000
+run_alert --check; expect_alerts model_stuck 1
+activity_fixture 60
+run_alert --check; expect_alerts model_stuck 0
+activity_fixture 2000
 run_alert --check; expect_alerts model_stuck 1
 
 begin down
