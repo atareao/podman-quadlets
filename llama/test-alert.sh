@@ -63,7 +63,17 @@ python3 - "$W/state/state.json" <<'PY'
 import json, sys
 p = sys.argv[1]
 d = json.load(open(p))
+# Paso 1: Restar 1000s
 d["loaded_since"] = {k: v - 1000 for k, v in d.get("loaded_since", {}).items()}
+json.dump(d, open(p, "w"))
+PY
+run_alert --check; expect_alerts model_stuck 0
+python3 - "$W/state/state.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+# Paso 2: Restar 900s (total 1900s)
+d["loaded_since"] = {k: v - 900 for k, v in d.get("loaded_since", {}).items()}
 json.dump(d, open(p, "w"))
 PY
 run_alert --check; expect_alerts model_stuck 1

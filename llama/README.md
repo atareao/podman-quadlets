@@ -50,7 +50,7 @@ nativa (`/api/chat`); se retira en la fase 2.
 | `model_stuck` | un modelo lleva `loaded` más de `ALERT_LOADED_MAX_SECONDS` |
 | `restarted` | cambia el arranque del contenedor (`ActiveEnterTimestamp`) |
 
-Una sola notificación por incidente; se re-arma al recuperarse. El estado vive en
+TTL de llama-swap es de inactividad. Con tráfico sostenido, un modelo puede estar cargado legítimamente más de 1800 s (falso positivo posible; subir el umbral si ocurre).
 `~/.local/state/llama-swap-alert/state.json` y se escribe de forma atómica.
 
 ### Instalación
