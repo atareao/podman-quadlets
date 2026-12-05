@@ -44,7 +44,7 @@ models:
         --mmproj /ollama/models/blobs/sha256-3507502e413925a5c827061c08ee234687a605f0daca438ff0d835e87dc49ea8 \
         --spec-draft-model /ollama/models/blobs/sha256-8103aa42fd31fb661c3fbe8701d04d698ea2c5d09351dc3e8c9da639958de989 \
         --spec-draft-n-max 7 \
-        -c 64000 -ngl 99 --flash-attn on --jinja --parallel 1 \
+        -c 96000 -ngl 99 --flash-attn on --jinja --parallel 1 \
         --temp 1.0 --top-k 64 --top-p 0.95
 
   qwen4:
