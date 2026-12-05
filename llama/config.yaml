@@ -5,6 +5,7 @@ logLevel: info
 # Diagnóstico: conservar más actividad y capturas de peticiones fallidas
 metricsMaxInMemory: 500
 captureBuffer: 20
+
 models:
   "llama3.2:3b":
     ttl: 600
