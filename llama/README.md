@@ -18,4 +18,21 @@ curl http://127.0.0.1:9292/v1/chat/completions -H 'Content-Type: application/jso
   -d '{"model":"qwen3:8b-nothink","messages":[{"role":"user","content":"Hola"}],"max_tokens":100}'
 ```
 
-Ollama sigue vivo para los consumidores de su API nativa (`/api/chat`).
+## Embeddings (bge-m3)
+
+Contenedor `llama-embed` (mismo directorio, quadlet `llama-embed.container`),
+siempre residente e independiente de llama-swap: expone `http://127.0.0.1:9093`
+con `llama-server --embeddings --pooling cls`, mientras llama-swap sigue
+sirviendo solo chat en `:9292`. Reutiliza el GGUF de `bge-m3` del volumen
+`ollama-data` montado RO en `/ollama`. Coste: ~+0,75 GB de VRAM.
+
+```bash
+curl http://127.0.0.1:9093/v1/embeddings -H 'Content-Type: application/json' \
+  -d '{"model":"bge-m3","input":"hola"}'
+```
+
+> Con `ollama.service` retirado, conserva el volumen `ollama-data`: de ahí salen
+> los GGUF de llama-swap y de `llama-embed`.
+
+Ollama sigue vivo de forma transitoria (fase 1) para los consumidores de su API
+nativa (`/api/chat`); se retira en la fase 2.
