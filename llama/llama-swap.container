@@ -1,0 +1,31 @@
+[Unit]
+Description=llama-swap (llama.cpp on demand)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/mostlygeek/llama-swap:unified-cuda13
+ContainerName=llama-swap
+PublishPort=127.0.0.1:9292:8080
+
+# GPU Access
+AddDevice=nvidia.com/gpu=all
+Annotation=run.oci.keep_original_groups=1
+
+# Environment
+Environment=NVIDIA_DRIVER_CAPABILITIES=all
+Environment=NVIDIA_VISIBLE_DEVICES=all
+Environment=LLAMA_SWAP_LISTEN=0.0.0.0:8080
+Environment=LLAMA_SWAP_CONFIG=/etc/llama-swap/config/config.yaml
+Environment=LLAMA_SWAP_WATCH_CONFIG=true
+
+# Volumes: modelos de Ollama (RO), modelos extra y configuración
+Volume=ollama-data.volume:/ollama:ro
+Volume=/data/models:/models-extra:ro
+Volume=/data/podman-quadlets/llama/config.yaml:/etc/llama-swap/config/config.yaml:ro
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
