@@ -103,12 +103,11 @@ emit() { # id detalle
   case "$ALERT_NOTIFY" in
     stdout) printf '%s\n' "$msg" ;;
     none) ;;
-    notify-send) notify-send "llama-swap" "$msg" >/dev/null 2>&1 || true ;;
+    notify-send) notify-send "llama-swap" "$msg" >/dev/null 2>&1 || logger -t llama-swap-alert -- "$msg" 2>/dev/null || true ;;
     *)
+      logger -t llama-swap-alert -- "$msg" 2>/dev/null || true
       if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && command -v notify-send >/dev/null 2>&1; then
         notify-send "llama-swap" "$msg" >/dev/null 2>&1 || true
-      else
-        logger -t llama-swap-alert -- "$msg" 2>/dev/null || true
       fi
       ;;
   esac
