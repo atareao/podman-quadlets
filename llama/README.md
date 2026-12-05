@@ -47,10 +47,10 @@ nativa (`/api/chat`); se retira en la fase 2.
 | `vram_high` | VRAM de la GPU >= `ALERT_VRAM_PCT` durante `ALERT_CONSECUTIVE` lecturas |
 | `swap` | `llamaswap_swap_used_bytes` > `ALERT_SWAP_BYTES` |
 | `gpu_temp` | temperatura de GPU > `ALERT_GPU_TEMP_C` |
-| `model_stuck` | un modelo lleva `loaded` más de `ALERT_LOADED_MAX_SECONDS` |
+| `model_stuck` | un modelo lleva `loaded` sin actividad más de `ALERT_LOADED_MAX_SECONDS` |
 | `restarted` | cambia el arranque del contenedor (`ActiveEnterTimestamp`) |
 
-TTL de llama-swap es de inactividad. Con tráfico sostenido, un modelo puede estar cargado legítimamente más de 1800 s (falso positivo posible; subir el umbral si ocurre).
+`model_stuck` usa la última fila de `LLAMA_SWAP_ACTIVITY_URL` (`/api/metrics/activity?limit=500`) para cada modelo cargado; si no hay actividad registrada, cae al instante en que el script lo vio cargado. El TTL de llama-swap (600 s) descarga un modelo inactivo, así que 1800 s sin actividad apuntan a TTL roto o carga colgada, no a uso prolongado.
 `~/.local/state/llama-swap-alert/state.json` y se escribe de forma atómica.
 
 ### Instalación
@@ -90,5 +90,5 @@ bash llama/test-alert.sh
 Para simular a mano: `LLAMA_SWAP_TEST_FIXTURES=llama/fixtures ALERT_NOTIFY=stdout llama/llama-swap-alert.sh --check`
 (requiere `llama/fixtures/metrics.txt` y `models.json`, por lo que hay que copiarlos con esos nombres).
 
-Limitación: llama-swap no expone métrica por modelo; `model_stuck` se aproxima con el
-tiempo que el modelo lleva `loaded` según el estado local.
+`model_stuck` depende de `/api/metrics/activity`, que conserva solo las últimas peticiones
+(`metricsMaxInMemory`); si la fila se purgó, cae al `loaded_since` local y no avisa.
