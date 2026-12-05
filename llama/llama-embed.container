@@ -1,0 +1,28 @@
+[Unit]
+Description=llama-embed (bge-m3 embeddings, always resident)
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+Image=ghcr.io/mostlygeek/llama-swap:unified-cuda13
+ContainerName=llama-embed
+PublishPort=127.0.0.1:9093:8080
+Entrypoint=/usr/local/bin/llama-server
+Exec=--host 0.0.0.0 --port 8080 --model /ollama/models/blobs/sha256-daec91ffb5dd0c27411bd71f29932917c49cf529a641d0168496c3a501e3062c --alias bge-m3 --embeddings --pooling cls -c 8192 -ngl 99 --flash-attn on --parallel 1
+
+# GPU Access
+AddDevice=nvidia.com/gpu=all
+Annotation=run.oci.keep_original_groups=1
+
+# Environment
+Environment=NVIDIA_DRIVER_CAPABILITIES=all
+Environment=NVIDIA_VISIBLE_DEVICES=all
+
+# Volumes: GGUF de bge-m3 desde el volumen de Ollama (RO)
+Volume=ollama-data.volume:/ollama:ro
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
