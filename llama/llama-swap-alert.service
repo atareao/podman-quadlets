@@ -1,0 +1,10 @@
+[Unit]
+Description=Alertas sobre metricas de llama-swap (VRAM, swap, modelo atascado)
+After=llama-swap.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30
+EnvironmentFile=/data/podman-quadlets/llama/llama-swap-alert.env
+ExecStart=/data/podman-quadlets/llama/llama-swap-alert.sh --check
+Nice=10

@@ -1,0 +1,11 @@
+[Unit]
+Description=Ejecuta las alertas de llama-swap cada 5 minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,1 @@
+llamaswap_gpu_temperature_celsius{gpu="pci:0000:01:00.0"} 91

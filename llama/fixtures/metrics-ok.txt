@@ -1,0 +1,4 @@
+# Prometheus format for GPU NVIDIA pci:0000:01:00.0 at 50%, temp 40, swap 0
+llamaswap_gpu_memory_util_percent{gpu="pci:0000:01:00.0"} 50
+llamaswap_gpu_temperature_celsius{gpu="pci:0000:01:00.0"} 40
+llamaswap_swap_used_bytes 0
