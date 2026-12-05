@@ -1,71 +1,101 @@
-#!/bin/bash
-# llama/test-alert.sh - Self-contained RED phase test suite for llama-swap alerts
+#!/usr/bin/env bash
+# Suite de tests de llama/llama-swap-alert.sh. Sin red: usa fixtures.
+TMPDIRS=()
 
-# --- Configuration ---
-# Use the fixture directory provided by the environment
-FIXTURES_DIR="${LLAMA_SWAP_TEST_FIXTURES}"
-# Use a temporary directory for alert state per test case
-ALERT_STATE_DIR=$(mktemp -d)
-# Ensure output is captured to stdout for logging
-ALERT_NOTIFY="stdout"
-# The script under test (expected to fail existence check)
-TARGET_SCRIPT="/data/podman-quadlets/llama/llama-swap-alert.sh"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT="$ROOT/llama-swap-alert.sh"
+SRC_FIX="$ROOT/fixtures"
 
-# --- Setup ---
-if [ ! -d "$FIXTURES_DIR" ]; then
-    echo "Error: Fixture directory $FIXTURES_DIR not found." >&2
-    exit 1
-fi
+PASS=0; FAIL=0; FAILED=""; CASE=""; W=""; OUT=""; RC=0
 
-# --- Test Runner ---
-run_test() {
-    TEST_NAME=$1
-    FIXTURE_FILE=$2
-    shift 2
-    # Copy fixtures for isolation
-    mkdir -p "$ALERT_STATE_DIR"
-    cp "$FIXTURE_FILE" "$ALERT_STATE_DIR/metrics.txt" # Assuming metrics.txt is the primary input
-    
-    echo "--- Running Test: $TEST_NAME ---"
-    # Execute the target script with specific environment overrides
-    # Note: We pass the fixture directory to the script if it needs to read from it.
-    # For simplicity in this RED phase, we assume the script uses the environment variable.
-    LLAMA_SWAP_TEST_FIXTURES="$FIXTURES_DIR" \
-    ALERT_STATE_DIR="$ALERT_STATE_DIR" \
-    ALERT_NOTIFY="$ALERT_NOTIFY" \
-    "$TARGET_SCRIPT" --check
-    
-    EXIT_CODE=$?
-    echo "Test $TEST_NAME finished with exit code $EXIT_CODE."
-    return $EXIT_CODE
+ok()  { PASS=$((PASS + 1)); }
+bad() { FAIL=$((FAIL + 1)); FAILED="${FAILED}
+  - ${CASE}: $*"; }
+
+begin() { CASE="$1"; W="$(mktemp -d)"; TMPDIRS+=("$W"); mkdir -p "$W/fixtures" "$W/state"; }
+fixt() {
+  cp "$SRC_FIX/$1" "$W/fixtures/metrics.txt"
+  cp "$SRC_FIX/${2:-models-ok.json}" "$W/fixtures/models.json"
+}
+run_alert() {
+  OUT="$(env LLAMA_SWAP_TEST_FIXTURES="$W/fixtures" ALERT_STATE_DIR="$W/state" \
+    ALERT_NOTIFY=stdout "$SCRIPT" "$@" 2>&1)"
+  RC=$?
+}
+alerts_of() { grep -c "^llama-swap: $1" <<<"$OUT" 2>/dev/null || true; }
+expect_rc() { if [ "$RC" -eq "$1" ]; then ok; else bad "exit=$RC esperado $1 ($OUT)"; fi; }
+expect_alerts() {
+  local n; n="$(alerts_of "$1")"
+  if [ "$n" -eq "$2" ]; then ok; else bad "alerta '$1' x$n esperado x$2 ($OUT)"; fi
+}
+expect_no_alerts() {
+  local n; n="$(grep -c '^llama-swap: ' <<<"$OUT" 2>/dev/null || true)"
+  if [ "$n" -eq 0 ]; then ok; else bad "$n alertas inesperadas ($OUT)"; fi
 }
 
-# --- Test Cases ---
-# 1) ok: exit 0, no alert lines
-run_test "ok" "metrics-ok.txt"
-# 2) vram-consecutive: 2 ok, 3 high (alert), 4 ok (no repeat), 3 ok (re-arm)
-# (Requires multiple runs, simplified here for single script execution)
-run_test "vram-consecutive" "metrics-vram-high.txt"
-# 3) swap: alert on first, no repeat, re-arm
-run_test "swap" "metrics-swap.txt"
-# 4) gpu-temp: alert at 91C, no alert at 40C
-run_test "gpu-temp" "metrics-temp-high.txt"
-# 5) model-stuck: alert if loaded_since > 900s
-run_test "model-stuck" "models-stuck.json"
-# 6) down: first run no alert (retry=2), second run alert
-run_test "down" "metrics-ok.txt" # Placeholder for fixture dir non-existence test
-# 7) restarted: override check (requires env var)
-run_test "restarted" "metrics-ok.txt"
-# 8) reset-state: reset works, next run alerts
-run_test "reset-state" "metrics-swap.txt"
-# 9) bad-json: exit 3
-run_test "bad-json" "metrics-ok.txt" # Placeholder for bad JSON fixture
-# 10) usage: --nope -> exit 2
-run_test "usage" "metrics-ok.txt"
+begin ok; fixt metrics-ok.txt
+run_alert --check; expect_rc 0; expect_no_alerts
 
-# --- Cleanup ---
-rm -rf "$ALERT_STATE_DIR"
+begin vram-consecutive; fixt metrics-vram-high.txt
+run_alert --check; expect_no_alerts
+run_alert --check; expect_no_alerts
+run_alert --check; expect_alerts vram_high 1
+run_alert --check; expect_alerts vram_high 0
+fixt metrics-ok.txt
+run_alert --check; run_alert --check; run_alert --check
+fixt metrics-vram-high.txt
+run_alert --check; run_alert --check; expect_no_alerts
+run_alert --check; expect_alerts vram_high 1
 
-echo "--- Summary ---"
-echo "RED phase complete. Expected failure due to missing $TARGET_SCRIPT."
-exit 1 # Exit 1 as expected for RED phase failure
+begin swap; fixt metrics-swap.txt
+run_alert --check; expect_alerts swap 1
+run_alert --check; expect_alerts swap 0
+fixt metrics-ok.txt; run_alert --check; expect_no_alerts
+fixt metrics-swap.txt; run_alert --check; expect_alerts swap 1
+
+begin gpu-temp; fixt metrics-temp-high.txt
+run_alert --check; expect_alerts gpu_temp 1
+fixt metrics-ok.txt; run_alert --check; expect_alerts gpu_temp 0
+
+begin model-stuck; fixt metrics-ok.txt models-stuck.json
+run_alert --check; expect_alerts model_stuck 0
+python3 - "$W/state/state.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d["loaded_since"] = {k: v - 1000 for k, v in d.get("loaded_since", {}).items()}
+json.dump(d, open(p, "w"))
+PY
+run_alert --check; expect_alerts model_stuck 1
+
+begin down
+run_alert --check; expect_rc 0; expect_alerts down 0
+run_alert --check; expect_alerts down 1
+
+begin restarted; fixt metrics-ok.txt
+export LLAMA_SWAP_CONTAINER_STARTED_AT="2026-01-01T00:00:00Z"
+run_alert --check; expect_alerts restarted 0
+export LLAMA_SWAP_CONTAINER_STARTED_AT="2026-01-02T00:00:00Z"
+run_alert --check; expect_alerts restarted 1
+unset LLAMA_SWAP_CONTAINER_STARTED_AT
+
+begin reset-state; fixt metrics-swap.txt
+run_alert --check; expect_alerts swap 1
+run_alert --reset-state; expect_rc 0
+if [ -f "$W/state/state.json" ]; then bad "state.json sigue existiendo"; else ok; fi
+run_alert --check; expect_alerts swap 1
+
+begin bad-json; fixt metrics-ok.txt
+printf '{not json' > "$W/fixtures/models.json"
+run_alert --check; expect_rc 3
+
+begin usage
+run_alert --nope; expect_rc 2
+
+
+
+
+for d in "${TMPDIRS[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done
+printf '\nPASS=%d FAIL=%d\n' "$PASS" "$FAIL"
+if [ "$FAIL" -ne 0 ]; then printf 'Fallos:%s\n' "$FAILED"; exit 1; fi
+exit 0
