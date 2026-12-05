@@ -4,7 +4,7 @@ set -uo pipefail
 
 LLAMA_SWAP_METRICS_URL="${LLAMA_SWAP_METRICS_URL:-http://127.0.0.1:9292/metrics}"
 LLAMA_SWAP_MODELS_URL="${LLAMA_SWAP_MODELS_URL:-http://127.0.0.1:9292/v1/models}"
-LLAMA_SWAP_CONTAINER="${LLAMA_SWAP_CONTAINER:-llama-swap}"
+LLAMA_SWAP_UNIT="${LLAMA_SWAP_UNIT:-llama-swap.service}"
 ALERT_VRAM_PCT="${ALERT_VRAM_PCT:-95}"
 ALERT_SWAP_BYTES="${ALERT_SWAP_BYTES:-0}"
 ALERT_GPU_TEMP_C="${ALERT_GPU_TEMP_C:-85}"
@@ -90,7 +90,12 @@ container_started_at() {
     return 0
   fi
   [ -n "${LLAMA_SWAP_TEST_FIXTURES:-}" ] && return 0
-  podman container inspect "$LLAMA_SWAP_CONTAINER" --format '{{.State.StartedAt}}' 2>/dev/null || true
+  local ts
+  ts="$(timeout 5 systemctl --user show "$LLAMA_SWAP_UNIT" -p ActiveEnterTimestamp --value 2>/dev/null)"
+  if [ -z "$ts" ]; then
+    ts="$(timeout 5 podman container inspect "$LLAMA_SWAP_CONTAINER" --format '{{.State.StartedAt}}' 2>/dev/null)"
+  fi
+  printf '%s' "$ts"
 }
 
 emit() { # id detalle
