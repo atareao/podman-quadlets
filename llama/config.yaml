@@ -2,6 +2,8 @@
 # Los GGUF de Ollama se montan read-only en /ollama (mismo volumen).
 healthCheckTimeout: 300
 logLevel: info
+metricsMaxInMemory: 500
+captureBuffer: 20
 
 models:
   "llama3.2:3b":
