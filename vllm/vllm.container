@@ -5,7 +5,7 @@ After=network-online.target
 [Container]
 Image=docker.io/vllm/vllm-openai:latest
 ContainerName=vllm
-PublishPort=8000:8000
+PublishPort=9500:9500
 
 # GPU Access
 AddDevice=nvidia.com/gpu=all
@@ -22,7 +22,8 @@ Environment=NVIDIA_VISIBLE_DEVICES=all
 Volume=vllm-cache.volume:/root/.cache/huggingface:Z
 
 # vLLM requires specific arguments to start the OpenAI-compatible server
-Exec=--model Qwen/Qwen2.5-Coder-7B-Instruct \
+#Exec=--model Qwen/Qwen2.5-Coder-7B-Instruct \
+Exec=--model google/gemma-4-12B \
      --max-model-len 32768 \
      --gpu-memory-utilization 0.9 \
      --host 0.0.0.0 \
