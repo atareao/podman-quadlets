@@ -56,5 +56,5 @@ models:
       llama-server --host 127.0.0.1 --port ${PORT} \
         --model /models-extra/qwen4-35b/Qwen4-35B-A3B-16GB-REAP50-UD-Q4_K_XL.gguf \
         --ple /models-extra/qwen4-35b/Qwen4-35B-A3B-ngram-table-IQ4_NL.gguf_file \
-        -lm mmap -lzm on -ngl 99 -c 32768 -ctk q8_0 -ctv q8_0 -fa on --jinja --parallel 1 \
+        -lm mmap -lzm on -ngl 99 -c 65536 -ctk q8_0 -ctv q8_0 -fa on --jinja --parallel 1 \
         --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0
