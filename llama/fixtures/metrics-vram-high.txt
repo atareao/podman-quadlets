@@ -1,2 +1,0 @@
-# NVIDIA llamaswap_gpu_memory_util_percent 96.4
-llamaswap_gpu_memory_util_percent{gpu="pci:0000:01:00.0"} 96.4
